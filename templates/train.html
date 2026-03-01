@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Train Model - Fraud Detection</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <h1 class="logo"><i class="fas fa-credit-card"></i> Fraud Detection</h1>
+            <ul class="nav-menu">
+                <li><a href="/" class="nav-link">Home</a></li>
+                <li><a href="/train" class="nav-link active">Train Model</a></li>
+                <li><a href="/predict" class="nav-link">Predict</a></li>
+                <li><a href="/analytics" class="nav-link">Analytics</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <main class="container">
+        <section class="form-section">
+            <h2><i class="fas fa-brain"></i> Train Fraud Detection Model</h2>
+            <p class="subtitle">Choose your training method based on your dataset</p>
+
+            <!-- Training Mode Tabs -->
+            <div class="tabs">
+                <button class="tab-btn active" data-tab="standard">Standard Training</button>
+                <button class="tab-btn" data-tab="auto">Auto-Train (Any Dataset)</button>
+                <button class="tab-btn" data-tab="analyze">Analyze Dataset</button>
+            </div>
+
+            <!-- Standard Training Tab -->
+            <div id="standard" class="tab-content active">
+                <p class="subtitle" style="font-size: 0.95rem;">Requires 'Class' column with values 0 (Legitimate) or 1 (Fraud)</p>
+                <form id="trainForm" class="form">
+                    <div class="form-group">
+                        <label for="csvFile"><i class="fas fa-file-csv"></i> Select CSV File:</label>
+                        <input type="file" id="csvFile" name="file" accept=".csv" required>
+                        <small>Must contain a "Class" column (0=Legitimate, 1=Fraud)</small>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-large">Train Model</button>
+                </form>
+
+                <div id="progressSection" class="progress-section hidden">
+                    <div class="spinner"></div>
+                    <p id="progressText">Initializing training... This usually takes 1-3 minutes depending on dataset size</p>
+                    <div class="progress-bar-container">
+                        <div class="progress-bar" id="progressBar"></div>
+                    </div>
+                </div>
+
+                <div id="resultSection" class="result-section hidden">
+                    <div id="resultContent"></div>
+                    <button onclick="location.reload()" class="btn btn-secondary">Train Another Model</button>
+                </div>
+            </div>
+
+            <!-- Auto-Train Tab -->
+            <div id="auto" class="tab-content">
+                <p class="subtitle" style="font-size: 0.95rem;"><i class="fas fa-robot"></i> Intelligent detection will automatically recognize your dataset structure</p>
+                <form id="autoTrainForm" class="form">
+                    <div class="form-group">
+                        <label for="autoTrain FileCsvFile"><i class="fas fa-file-csv"></i> Select CSV File:</label>
+                        <input type="file" id="autoTrainCsvFile" name="file" accept=".csv" required>
+                        <small>Any dataset structure. Must contain a Class/Label/Target/Fraud column and numeric features</small>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-large">Auto-Train Model</button>
+                </form>
+
+                <div id="autoProgressSection" class="progress-section hidden">
+                    <div class="spinner"></div>
+                    <p>Analyzing dataset structure and auto-training model...</p>
+                    <div class="progress-bar-container">
+                        <div class="progress-bar" id="autoProgressBar"></div>
+                    </div>
+                </div>
+
+                <div id="autoResultSection" class="result-section hidden">
+                    <div id="autoResultContent"></div>
+                    <button onclick="location.reload()" class="btn btn-secondary">Train Another Model</button>
+                </div>
+            </div>
+
+            <!-- Analyze Tab -->
+            <div id="analyze" class="tab-content">
+                <p class="subtitle" style="font-size: 0.95rem;">Check if your dataset is compatible with the trained model</p>
+                <form id="analyzeForm" class="form">
+                    <div class="form-group">
+                        <label for="analyzeCsvFile"><i class="fas fa-file-csv"></i> Select CSV File:</label>
+                        <input type="file" id="analyzeCsvFile" name="file" accept=".csv" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-large">Analyze Compatibility</button>
+                </form>
+
+                <div id="analyzeResultSection" class="result-section hidden">
+                    <div id="analyzeResultContent"></div>
+                    <button onclick="document.getElementById('analyzeCsvFile').value = ''; document.getElementById('analyzeResultSection').classList.add('hidden');" class="btn btn-secondary">Analyze Another Dataset</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>&copy; 2024 Credit Card Fraud Detection. All rights reserved.</p>
+    </footer>
+
+    <script>
+        // Tab Switching
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                // Remove active class from all buttons and content
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                
+                // Add active class to clicked button and corresponding content
+                this.classList.add('active');
+                const tabId = this.getAttribute('data-tab');
+                document.getElementById(tabId).classList.add('active');
+            });
+        });
+
+        // Standard Training Form Handler
+        document.getElementById('trainForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            const fileInput = document.getElementById('csvFile');
+            formData.append('file', fileInput.files[0]);
+
+            // Show progress
+            document.getElementById('trainForm').classList.add('hidden');
+            document.getElementById('progressSection').classList.remove('hidden');
+
+            // Simulate progress bar animation
+            let progress = 0;
+            const progressInterval = setInterval(() => {
+                progress = Math.min(progress + Math.random() * 30, 95);
+                document.getElementById('progressBar').style.width = progress + '%';
+            }, 500);
+
+            try {
+                const response = await fetch('/api/train', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                // Complete progress bar
+                clearInterval(progressInterval);
+                document.getElementById('progressBar').style.width = '100%';
+                document.getElementById('progressText').textContent = 'Training completed! Processing results...';
+
+                const data = await response.json();
+                
+                setTimeout(() => {
+                    document.getElementById('progressSection').classList.add('hidden');
+                    document.getElementById('resultSection').classList.remove('hidden');
+
+                    if (data.success) {
+                        const metrics = data.metrics;
+                        document.getElementById('resultContent').innerHTML = `
+                            <div class="success-message">
+                                <h3><i class="fas fa-check"></i> Model Trained Successfully!</h3>
+                                <p>${data.message}</p>
+                            </div>
+                            <div class="metrics-grid">
+                                <div class="metric-card">
+                                    <h4>ROC-AUC Score</h4>
+                                    <p class="metric-value">${(metrics.roc_auc * 100).toFixed(2)}%</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>Accuracy</h4>
+                                    <p class="metric-value">${(metrics.accuracy * 100).toFixed(2)}%</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>True Positives</h4>
+                                    <p class="metric-value">${metrics.true_positives}</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>True Negatives</h4>
+                                    <p class="metric-value">${metrics.true_negatives}</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>False Positives</h4>
+                                    <p class="metric-value">${metrics.false_positives}</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>False Negatives</h4>
+                                    <p class="metric-value">${metrics.false_negatives}</p>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        document.getElementById('resultContent').innerHTML = `
+                            <div class="error-message">
+                                <h3><i class="fas fa-exclamation-triangle"></i> Training Failed</h3>
+                                <p>${data.error}</p>
+                            </div>
+                        `;
+                    }
+                }, 500);
+            } catch (error) {
+                clearInterval(progressInterval);
+                document.getElementById('progressSection').classList.add('hidden');
+                document.getElementById('resultSection').classList.remove('hidden');
+                document.getElementById('resultContent').innerHTML = `
+                    <div class="error-message">
+                        <h3><i class="fas fa-exclamation-triangle"></i> Error</h3>
+                        <p>${error.message}</p>
+                    </div>
+                `;
+            }
+        });
+
+        // Auto-Train Form Handler
+        document.getElementById('autoTrainForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            const fileInput = document.getElementById('autoTrainCsvFile');
+            formData.append('file', fileInput.files[0]);
+
+            // Show progress
+            document.getElementById('autoTrainForm').classList.add('hidden');
+            document.getElementById('autoProgressSection').classList.remove('hidden');
+
+            // Simulate progress bar animation
+            let progress = 0;
+            const progressInterval = setInterval(() => {
+                progress = Math.min(progress + Math.random() * 20, 95);
+                document.getElementById('autoProgressBar').style.width = progress + '%';
+            }, 500);
+
+            try {
+                const response = await fetch('/api/auto-train', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                // Complete progress bar
+                clearInterval(progressInterval);
+                document.getElementById('autoProgressBar').style.width = '100%';
+
+                const data = await response.json();
+                
+                setTimeout(() => {
+                    document.getElementById('autoProgressSection').classList.add('hidden');
+                    document.getElementById('autoResultSection').classList.remove('hidden');
+
+                    if (data.success) {
+                        const metrics = data.metrics;
+                        document.getElementById('autoResultContent').innerHTML = `
+                            <div class="success-message">
+                                <h3><i class="fas fa-check"></i> Model Auto-Trained Successfully!</h3>
+                                <p>${data.message}</p>
+                                <p><strong>Target Column Detected:</strong> ${data.target_column}</p>
+                                <p><strong>Features Used:</strong> ${data.features_used}</p>
+                            </div>
+                            <div class="metrics-grid">
+                                <div class="metric-card">
+                                    <h4>ROC-AUC Score</h4>
+                                    <p class="metric-value">${(metrics.roc_auc * 100).toFixed(2)}%</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>Accuracy</h4>
+                                    <p class="metric-value">${(metrics.accuracy * 100).toFixed(2)}%</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>Samples Processed</h4>
+                                    <p class="metric-value">${metrics.samples}</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>Features Detected</h4>
+                                    <p class="metric-value">${metrics.features}</p>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        document.getElementById('autoResultContent').innerHTML = `
+                            <div class="error-message">
+                                <h3><i class="fas fa-exclamation-triangle"></i> Auto-Training Failed</h3>
+                                <p>${data.error}</p>
+                            </div>
+                        `;
+                    }
+                }, 500);
+            } catch (error) {
+                clearInterval(progressInterval);
+                document.getElementById('autoProgressSection').classList.add('hidden');
+                document.getElementById('autoResultSection').classList.remove('hidden');
+                document.getElementById('autoResultContent').innerHTML = `
+                    <div class="error-message">
+                        <h3><i class="fas fa-exclamation-triangle"></i> Error</h3>
+                        <p>${error.message}</p>
+                    </div>
+                `;
+            }
+        });
+
+        // Analyze Dataset Form Handler
+        document.getElementById('analyzeForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            const fileInput = document.getElementById('analyzeCsvFile');
+            formData.append('file', fileInput.files[0]);
+
+            try {
+                const response = await fetch('/api/analyze-dataset', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                
+                document.getElementById('analyzeResultSection').classList.remove('hidden');
+
+                if (data.success) {
+                    const compatibility = data.compatibility;
+                    let statusColor = compatibility.status === 'Perfect Match' ? '#27ae60' : 
+                                    compatibility.status === 'Mappable' ? '#f39c12' : '#e74c3c';
+                    
+                    document.getElementById('analyzeResultContent').innerHTML = `
+                        <div class="success-message" style="border-left: 5px solid ${statusColor};">
+                            <h3><i class="fas fa-check-circle"></i> Dataset Analysis Complete</h3>
+                            <p><strong>Status:</strong> ${compatibility.status}</p>
+                            <p><strong>Message:</strong> ${compatibility.message}</p>
+                        </div>
+                        <div class="metrics-grid">
+                            <div class="metric-card">
+                                <h4>Columns Found</h4>
+                                <p class="metric-value">${compatibility.column_count}</p>
+                            </div>
+                            <div class="metric-card">
+                                <h4>Numeric Features</h4>
+                                <p class="metric-value">${compatibility.numeric_columns}</p>
+                            </div>
+                            <div class="metric-card">
+                                <h4>Target Column</h4>
+                                <p class="metric-value">${compatibility.target_column || 'Not Found'}</p>
+                            </div>
+                            <div class="metric-card">
+                                <h4>Rows</h4>
+                                <p class="metric-value">${compatibility.row_count}</p>
+                            </div>
+                        </div>
+                        ${compatibility.status === 'Needs Retraining' ? `
+                            <div class="info-box" style="margin-top: 20px; padding: 15px; background: #e8f4f8; border-left: 4px solid #3498db;">
+                                <p><i class="fas fa-info-circle"></i> <strong>Recommendation:</strong> Use the Auto-Train feature to retrain the model on your new dataset structure.</p>
+                            </div>
+                        ` : `
+                            <div class="info-box" style="margin-top: 20px; padding: 15px; background: #e8f8f0; border-left: 4px solid #27ae60;">
+                                <p><i class="fas fa-check-circle"></i> <strong>Good News:</strong> You can use this dataset for predictions or retraining.</p>
+                            </div>
+                        `}
+                    `;
+                } else {
+                    document.getElementById('analyzeResultContent').innerHTML = `
+                        <div class="error-message">
+                            <h3><i class="fas fa-exclamation-triangle"></i> Analysis Failed</h3>
+                            <p>${data.error}</p>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                document.getElementById('analyzeResultSection').classList.remove('hidden');
+                document.getElementById('analyzeResultContent').innerHTML = `
+                    <div class="error-message">
+                        <h3><i class="fas fa-exclamation-triangle"></i> Error</h3>
+                        <p>${error.message}</p>
+                    </div>
+                `;
+            }
+        });
+    </script>
+</body>
+</html>

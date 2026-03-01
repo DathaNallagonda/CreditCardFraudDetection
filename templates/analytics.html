@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics Dashboard - Fraud Detection</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <h1 class="logo"><i class="fas fa-credit-card"></i> Fraud Detection</h1>
+            <ul class="nav-menu">
+                <li><a href="/" class="nav-link">Home</a></li>
+                <li><a href="/train" class="nav-link">Train Model</a></li>
+                <li><a href="/predict" class="nav-link">Predict</a></li>
+                <li><a href="/analytics" class="nav-link active">Analytics</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <main class="container">
+        <section class="analytics-section">
+            <h2><i class="fas fa-chart-bar"></i> Advanced Analytics Dashboard</h2>
+
+            <!-- Key Metrics -->
+            <div class="metrics-cards">
+                <div class="metric-card large">
+                    <div class="metric-icon"><i class="fas fa-chart-line"></i></div>
+                    <div class="metric-content">
+                        <label>Total Predictions</label>
+                        <p class="metric-value" id="totalPredictions">0</p>
+                    </div>
+                </div>
+
+                <div class="metric-card large fraud">
+                    <div class="metric-icon"><i class="fas fa-triangle-exclamation"></i></div>
+                    <div class="metric-content">
+                        <label>Fraud Detected</label>
+                        <p class="metric-value" id="fraudDetected">0</p>
+                    </div>
+                </div>
+
+                <div class="metric-card large safe">
+                    <div class="metric-icon"><i class="fas fa-check"></i></div>
+                    <div class="metric-content">
+                        <label>Legitimate</label>
+                        <p class="metric-value" id="legitimateDetected">0</p>
+                    </div>
+                </div>
+
+                <div class="metric-card large warning">
+                    <div class="metric-icon"><i class="fas fa-chart-pie"></i></div>
+                    <div class="metric-content">
+                        <label>Fraud Rate</label>
+                        <p class="metric-value" id="fraudRate">0%</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="charts-grid">
+                <!-- Fraud by Risk Level -->
+                <div class="chart-container">
+                    <h3><i class="fas fa-bullseye"></i> Fraud by Risk Level</h3>
+                    <canvas id="riskLevelChart"></canvas>
+                </div>
+
+                <!-- Fraud Detection Pie Chart -->
+                <div class="chart-container">
+                    <h3><i class="fas fa-chart-pie"></i> Fraud vs Legitimate Ratio</h3>
+                    <canvas id="fraudRatioChart"></canvas>
+                </div>
+
+                <!-- Fraud Detection Timeline -->
+                <div class="chart-container full-width">
+                    <h3><i class="fas fa-chart-line"></i> Fraud Detections by Hour</h3>
+                    <canvas id="timelineChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Statistics Summary -->
+            <div class="stats-summary">
+                <h3><i class="fas fa-clipboard"></i> Summary Statistics</h3>
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <label>Low Risk Frauds</label>
+                        <p id="lowRiskCount">0</p>
+                    </div>
+                    <div class="stat-item">
+                        <label>Moderate Risk Frauds</label>
+                        <p id="moderateRiskCount">0</p>
+                    </div>
+                    <div class="stat-item">
+                        <label>High Risk Frauds</label>
+                        <p id="highRiskCount">0</p>
+                    </div>
+                    <div class="stat-item">
+                        <label>Critical Risk Frauds</label>
+                        <p id="criticalRiskCount">0</p>
+                    </div>
+                    <div class="stat-item">
+                        <label>Avg Transaction Amount</label>
+                        <p id="avgAmount">$0.00</p>
+                    </div>
+                    <div class="stat-item">
+                        <label>Min Transaction Amount</label>
+                        <p id="minAmount">$0.00</p>
+                    </div>
+                    <div class="stat-item">
+                        <label>Max Transaction Amount</label>
+                        <p id="maxAmount">$0.00</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="action-buttons">
+                <button class="btn btn-primary" onclick="refreshDashboard()"><i class="fas fa-rotate"></i> Refresh Data</button>
+                <button class="btn btn-danger" onclick="resetAnalytics()"><i class="fas fa-trash"></i> Reset Analytics</button>
+                <button class="btn btn-secondary" onclick="downloadReport()"><i class="fas fa-download"></i> Download Report</button>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>&copy; 2024 Credit Card Fraud Detection. All rights reserved.</p>
+    </footer>
+
+    <script>
+        let riskLevelChart, fraudRatioChart, timelineChart;
+
+        async function loadAnalyticsData() {
+            try {
+                const response = await fetch('/api/analytics/dashboard');
+                const data = await response.json();
+
+                if (data.success) {
+                    updateMetrics(data);
+                    updateCharts(data);
+                } else {
+                    console.error('Error loading analytics:', data.error);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+            }
+        }
+
+        function updateMetrics(data) {
+            document.getElementById('totalPredictions').textContent = data.total_predictions;
+            document.getElementById('fraudDetected').textContent = data.fraud_detected;
+            document.getElementById('legitimateDetected').textContent = data.legitimate_detected;
+            document.getElementById('fraudRate').textContent = data.fraud_rate + '%';
+
+            // Update risk level stats
+            document.getElementById('lowRiskCount').textContent = data.fraud_by_risk_level['Low'];
+            document.getElementById('moderateRiskCount').textContent = data.fraud_by_risk_level['Moderate'];
+            document.getElementById('highRiskCount').textContent = data.fraud_by_risk_level['High'];
+            document.getElementById('criticalRiskCount').textContent = data.fraud_by_risk_level['Critical'];
+
+            // Update amount stats
+            document.getElementById('avgAmount').textContent = '$' + (data.amount_stats['avg'] || 0).toFixed(2);
+            document.getElementById('minAmount').textContent = '$' + (data.amount_stats['min'] || 0).toFixed(2);
+            document.getElementById('maxAmount').textContent = '$' + (data.amount_stats['max'] || 0).toFixed(2);
+        }
+
+        function updateCharts(data) {
+            // Risk Level Chart
+            const riskCtx = document.getElementById('riskLevelChart').getContext('2d');
+            if (riskLevelChart) riskLevelChart.destroy();
+            riskLevelChart = new Chart(riskCtx, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(data.fraud_by_risk_level),
+                    datasets: [{
+                        label: 'Fraud Count',
+                        data: Object.values(data.fraud_by_risk_level),
+                        backgroundColor: ['#FFA500', '#FF6B6B', '#FF4444', '#8B0000'],
+                        borderColor: '#333',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { display: true }
+                    },
+                    scales: {
+                        y: { beginAtZero: true }
+                    }
+                }
+            });
+
+            // Fraud Ratio Pie Chart
+            const fraudRatioCtx = document.getElementById('fraudRatioChart').getContext('2d');
+            if (fraudRatioChart) fraudRatioChart.destroy();
+            fraudRatioChart = new Chart(fraudRatioCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Fraud', 'Legitimate'],
+                    datasets: [{
+                        data: [data.fraud_detected, data.legitimate_detected],
+                        backgroundColor: ['#FF6B6B', '#4CAF50'],
+                        borderColor: '#fff',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+
+            // Timeline Chart
+            const timelineCtx = document.getElementById('timelineChart').getContext('2d');
+            if (timelineChart) timelineChart.destroy();
+            
+            const timeline = data.timeline || [];
+            const hours = timeline.map(t => 'Hour ' + t.hour);
+            const counts = timeline.map(t => t.frauds);
+
+            timelineChart = new Chart(timelineCtx, {
+                type: 'line',
+                data: {
+                    labels: hours.length > 0 ? hours : ['No data'],
+                    datasets: [{
+                        label: 'Frauds Detected',
+                        data: counts.length > 0 ? counts : [0],
+                        borderColor: '#FF6B6B',
+                        backgroundColor: 'rgba(255, 107, 107, 0.1)',
+                        borderWidth: 2,
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { display: true }
+                    },
+                    scales: {
+                        y: { beginAtZero: true }
+                    }
+                }
+            });
+        }
+
+        async function refreshDashboard() {
+            await loadAnalyticsData();
+            showMessage('Dashboard refreshed!', 'success');
+        }
+
+        async function resetAnalytics() {
+            if (confirm('Are you sure you want to reset all analytics data? This cannot be undone.')) {
+                try {
+                    const response = await fetch('/api/analytics/reset');
+                    const data = await response.json();
+                    if (data.success) {
+                        await loadAnalyticsData();
+                        showMessage('Analytics data reset!', 'success');
+                    }
+                } catch (error) {
+                    showMessage('Error resetting analytics: ' + error.message, 'error');
+                }
+            }
+        }
+
+        function downloadReport() {
+            // Create a simple CSV report
+            const totalPredictions = document.getElementById('totalPredictions').textContent;
+            const fraudDetected = document.getElementById('fraudDetected').textContent;
+            const fraudRate = document.getElementById('fraudRate').textContent;
+
+            const csv = `Fraud Detection Analytics Report\n\nMetrics:\nTotal Predictions,${totalPredictions}\nFraud Detected,${fraudDetected}\nFraud Rate,${fraudRate}\n`;
+            
+            const element = document.createElement('a');
+            element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(csv));
+            element.setAttribute('download', 'fraud_analytics_report.csv');
+            element.style.display = 'none';
+            document.body.appendChild(element);
+            element.click();
+            document.body.removeChild(element);
+            
+            showMessage('Report downloaded!', 'success');
+        }
+
+        function showMessage(message, type) {
+            const msg = document.createElement('div');
+            msg.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                padding: 1rem 1.5rem;
+                background: ${type === 'success' ? '#28a745' : '#dc3545'};
+                color: white;
+                border-radius: 5px;
+                z-index: 1000;
+            `;
+            msg.textContent = message;
+            document.body.appendChild(msg);
+            setTimeout(() => msg.remove(), 3000);
+        }
+
+        // Load data on page load
+        loadAnalyticsData();
+        // Refresh every 30 seconds
+        setInterval(loadAnalyticsData, 30000);
+    </script>
+</body>
+</html>

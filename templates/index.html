@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fraud Detection - Home</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <h1 class="logo"><i class="fas fa-credit-card"></i> Fraud Detection</h1>
+            <ul class="nav-menu">
+                <li><a href="/" class="nav-link active">Home</a></li>
+                <li><a href="/train" class="nav-link">Train Model</a></li>
+                <li><a href="/predict" class="nav-link">Predict</a></li>
+                <li><a href="/analytics" class="nav-link">Analytics</a></li>
+                <li><a href="#" class="nav-link" id="groqBtn" style="cursor: pointer;"><i class="fas fa-robot"></i> API Settings</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- API Setup Modal -->
+    <div id="groqModal" class="modal hidden">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeGroqModal()">&times;</span>
+            <h2><i class="fas fa-robot"></i> API Configuration</h2>
+            <p>Enter your Groq API key to enable AI-powered fraud explanations.</p>
+            <p style="font-size: 0.9rem; color: #666; margin-bottom: 1rem;">
+                Don't have a key? Get one free at <a href="https://console.groq.com" target="_blank">console.groq.com</a>
+            </p>
+            <div class="form">
+                <div class="form-group">
+                    <label for="groqApiKey">Groq API Key:</label>
+                    <input type="password" id="groqApiKey" placeholder="gsk_..." required>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="setGroqKey()">Save API Key</button>
+                <button type="button" class="btn btn-secondary" onclick="closeGroqModal()">Cancel</button>
+            </div>
+            <div id="groqStatus" style="margin-top: 1rem;"></div>
+        </div>
+    </div>
+
+    <main class="container">
+        <section class="hero">
+            <h2>Credit Card Fraud Detection System</h2>
+            <p>Advanced machine learning-powered fraud detection using Random Forest classifier</p>
+            
+            <div class="info-grid">
+                <div class="info-card">
+                    <h3><i class="fas fa-chart-bar"></i> Train</h3>
+                    <p>Train a fraud detection model on your dataset</p>
+                    <a href="/train" class="btn btn-primary">Start Training</a>
+                </div>
+                
+                <div class="info-card">
+                    <h3><i class="fas fa-wand-magic-sparkles"></i> Predict</h3>
+                    <p>Make predictions on individual transactions or bulk CSV files</p>
+                    <a href="/predict" class="btn btn-primary">Make Predictions</a>
+                </div>
+                
+                <div class="info-card">
+                    <h3><i class="fas fa-chart-line"></i> Features</h3>
+                    <p>Automatic feature scaling and imbalance handling with SMOTE</p>
+                </div>
+            </div>
+
+            <section class="features">
+                <h3>Key Features</h3>
+                <ul class="feature-list">
+                    <li><i class="fas fa-check"></i> Random Forest Classification with 100 estimators</li>
+                    <li><i class="fas fa-check"></i> SMOTE for handling imbalanced datasets</li>
+                    <li><i class="fas fa-check"></i> Automatic feature scaling (StandardScaler)</li>
+                    <li><i class="fas fa-check"></i> ROC-AUC performance metrics</li>
+                    <li><i class="fas fa-check"></i> Batch prediction via CSV upload</li>
+                    <li><i class="fas fa-check"></i> Real-time fraud probability scoring</li>
+                    <li><i class="fas fa-check"></i> Risk level categorization (Low/Medium/High)</li>
+                </ul>
+            </section>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>&copy; 2024 Credit Card Fraud Detection. All rights reserved.</p>
+    </footer>
+
+    <script>
+        // Groq Modal Functions
+        document.getElementById('groqBtn').addEventListener('click', (e) => {
+            e.preventDefault();
+            openGroqModal();
+        });
+
+        function openGroqModal() {
+            document.getElementById('groqModal').classList.remove('hidden');
+        }
+
+        function closeGroqModal() {
+            document.getElementById('groqModal').classList.add('hidden');
+            document.getElementById('groqApiKey').value = '';
+            document.getElementById('groqStatus').innerHTML = '';
+        }
+
+        async function setGroqKey() {
+            const apiKey = document.getElementById('groqApiKey').value.trim();
+            const statusDiv = document.getElementById('groqStatus');
+
+            if (!apiKey) {
+                statusDiv.innerHTML = '<div class="error-message"><i class="fas fa-circle-xmark"></i> Please enter an API key</div>';
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/set-groq-key', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ api_key: apiKey })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    statusDiv.innerHTML = '<div class="success-message"><i class="fas fa-check"></i> Groq API key configured successfully! Fraud explanations will now use AI.</div>';
+                    setTimeout(() => closeGroqModal(), 2000);
+                } else {
+                    statusDiv.innerHTML = `<div class="error-message"><i class="fas fa-circle-xmark"></i> ${data.error}</div>`;
+                }
+            } catch (error) {
+                statusDiv.innerHTML = `<div class="error-message"><i class="fas fa-circle-xmark"></i> Error: ${error.message}</div>`;
+            }
+        }
+
+        // Close modal when clicking outside of it
+        window.onclick = function(event) {
+            const modal = document.getElementById('groqModal');
+            if (event.target === modal) {
+                closeGroqModal();
+            }
+        }
+    </script>
+</body>
+</html>

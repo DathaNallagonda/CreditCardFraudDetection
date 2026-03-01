@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Predict - Fraud Detection</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <h1 class="logo"><i class="fas fa-credit-card"></i> Fraud Detection</h1>
+            <ul class="nav-menu">
+                <li><a href="/" class="nav-link">Home</a></li>
+                <li><a href="/train" class="nav-link">Train Model</a></li>
+                <li><a href="/predict" class="nav-link active">Predict</a></li>
+                <li><a href="/analytics" class="nav-link">Analytics</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <main class="container">
+        <section class="form-section">
+            <h2><i class="fas fa-chart-bar"></i> Make Fraud Predictions</h2>
+            
+            <div class="tabs">
+                <button class="tab-btn active" data-tab="bulk">Bulk Prediction</button>
+                <button class="tab-btn" data-tab="flexible">Flexible Dataset</button>
+            </div>
+
+            <!-- Bulk Prediction Tab -->
+            <div id="bulk" class="tab-content active">
+                <p class="subtitle">Upload CSV file to detect fraud and see why each transaction is flagged</p>
+                
+                <form id="bulkForm" class="form">
+                    <div class="form-group">
+                        <label for="bulkFile">Select CSV File:</label>
+                        <input type="file" id="bulkFile" name="file" accept=".csv" required>
+                        <small>Standard format: Must have Amount, Time, and V1-V28 columns</small>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-large">Analyze Transactions</button>
+                </form>
+                <div id="bulkResult" class="result-box hidden"></div>
+            </div>
+
+            <!-- Flexible Dataset Tab -->
+            <div id="flexible" class="tab-content">
+                <p class="subtitle"><i class="fas fa-robot"></i> Intelligent mapping will automatically detect your dataset structure</p>
+                <form id="flexibleForm" class="form">
+                    <div class="form-group">
+                        <label for="flexibleFile">Select CSV File:</label>
+                        <input type="file" id="flexibleFile" name="file" accept=".csv" required>
+                        <small>Any dataset structure with different column names. Intelligent mapping will automatically map your columns to the model's features.</small>
+                    </div>
+                    
+                    <div class="info-box">
+                        <p><i class="fas fa-info-circle"></i> <strong>Smart Mapping:</strong> Intelligent analysis will examine your dataset and map columns to Amount, Time, and other features.</p>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-large">Predict on Any Dataset</button>
+                </form>
+
+                <div id="flexibleProgressSection" class="progress-section hidden">
+                    <div class="spinner"></div>
+                    <p>Analyzing dataset and making predictions...</p>
+                    <div class="progress-bar-container">
+                        <div class="progress-bar" id="flexibleProgressBar"></div>
+                    </div>
+                </div>
+
+                <div id="flexibleResult" class="result-box hidden"></div>
+            </div>
+
+            <!-- Analytics Preview Section -->
+            <div class="analytics-preview-section">
+                <h3><i class="fas fa-chart-bar"></i> Quick Analytics Summary</h3>
+                <button id="loadAnalyticsBtn" class="btn btn-secondary">Load Analytics Data</button>
+                <div id="analyticsPreview" class="analytics-preview hidden">
+                    <div class="analytics-cards">
+                        <div class="analytics-card">
+                            <p class="card-label">Total Predictions</p>
+                            <p class="card-value" id="totalPredictions">-</p>
+                        </div>
+                        <div class="analytics-card fraud">
+                            <p class="card-label">Fraud Detected</p>
+                            <p class="card-value" id="fraudCount">-</p>
+                        </div>
+                        <div class="analytics-card safe">
+                            <p class="card-label">Legitimate</p>
+                            <p class="card-value" id="legitimateCount">-</p>
+                        </div>
+                        <div class="analytics-card">
+                            <p class="card-label">Fraud Rate</p>
+                            <p class="card-value" id="fraudRate">-</p>
+                        </div>
+                    </div>
+                    <div class="analytics-details">
+                        <div class="details-section">
+                            <h4>Risk Level Distribution</h4>
+                            <div id="riskDistribution"></div>
+                        </div>
+                        <div class="details-section">
+                            <h4>Amount Statistics</h4>
+                            <div id="amountStats"></div>
+                        </div>
+                    </div>
+                    <button id="viewFullAnalyticsBtn" class="btn btn-primary">View Full Analytics Dashboard</button>
+                </div>
+            </div>
+    </main>
+
+    <footer class="footer">
+        <p>&copy; 2024 Credit Card Fraud Detection. All rights reserved.</p>
+    </footer>
+
+    <script>
+        // Tab switching
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                e.target.classList.add('active');
+                document.getElementById(e.target.dataset.tab).classList.add('active');
+            });
+        });
+
+        // Check model status on load
+        async function checkModelStatus() {
+            try {
+                const response = await fetch('/api/model-status');
+                const data = await response.json();
+                if (!data.trained) {
+                    document.querySelector('.tab-content').innerHTML = `
+                        <div class="warning-message">
+                            <h3><i class="fas fa-triangle-exclamation"></i> Model Not Trained</h3>
+                            <p>Please train the model first before making predictions.</p>
+                            <a href="/train" class="btn btn-primary">Go to Training</a>
+                        </div>
+                    `;
+                    document.getElementById('singleForm').style.display = 'none';
+                    document.getElementById('bulkForm').style.display = 'none';
+                }
+            } catch (error) {
+                console.error('Error checking model status:', error);
+            }
+        }
+
+        // Bulk prediction with fraud narratives
+        document.getElementById('bulkForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const fileInput = document.getElementById('bulkFile');
+            
+            // Validate file selection
+            if (!fileInput.files || fileInput.files.length === 0) {
+                alert('Please select a CSV file');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            // Show loading state
+            const submitBtn = document.querySelector('#bulkForm button[type="submit"]');
+            const originalText = submitBtn.textContent;
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Analyzing... (this may take a moment)';
+
+            try {
+                const response = await fetch('/api/batch-fraud-analysis', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                const resultBox = document.getElementById('bulkResult');
+
+                if (data.success) {
+                    let html = `
+                        <div class="analysis-summary">
+                            <h3>📊 Fraud Analysis Report</h3>
+                            <div class="summary-stats">
+                                <div class="stat-card">
+                                    <label>Total Transactions</label>
+                                    <p class="stat-value">${data.total_transactions}</p>
+                                </div>
+                                <div class="stat-card ${data.fraud_detected > 0 ? 'fraud' : 'safe'}">
+                                    <label>Fraudulent Transactions</label>
+                                    <p class="stat-value">${data.fraud_detected}</p>
+                                </div>
+                            </div>
+                    `;
+
+                    if (data.fraud_detected > 0) {
+                        html += `<h3><i class="fas fa-fire" style="color: #FF4444;"></i> Detected Fraud Cases</h3>`;
+                        data.fraud_reports.forEach((report, index) => {
+                            const severityColor = {
+                                'Low': '#FFA500',
+                                'Moderate': '#FF6B6B',
+                                'High': '#FF4444',
+                                'Critical': '#8B0000'
+                            }[report.severity] || '#FF6B6B';
+
+                            html += `
+                                <div class="fraud-report-card" style="border-left: 5px solid ${severityColor};">
+                                    <div class="report-header">
+                                        <h4>Transaction #${report.transaction_index + 1}</h4>
+                                        <span class="severity-badge" style="background-color: ${severityColor};">
+                                            ${report.severity}
+                                        </span>
+                                    </div>
+                                    
+                                    <div class="report-metrics">
+                                        <div class="metric">
+                                            <label>Fraud Probability</label>
+                                            <p><strong>${(report.fraud_probability * 100).toFixed(2)}%</strong></p>
+                                        </div>
+                                        <div class="metric">
+                                            <label>Risk Score</label>
+                                            <p><strong>${report.risk_score.toFixed(2)}%</strong></p>
+                                        </div>
+                                    </div>
+
+                                    <div class="report-narrative">
+                                        <label><i class="fas fa-note-sticky"></i> Why is this fraudulent?</label>
+                                        <p>${report.narrative}</p>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                    } else {
+                        html += `
+                            <div class="success-message">
+                                <p><i class="fas fa-check"></i> All transactions appear to be legitimate. No fraud detected!</p>
+                            </div>
+                        `;
+                    }
+
+                    html += `</div>`;
+                    resultBox.innerHTML = html;
+                } else {
+                    // Check if it's a feature mapping error
+                    const errorMsg = data.error || 'Unknown error';
+                    const suggestion = data.suggestion || '';
+                    
+                    let errorHtml = `
+                        <div class="error-message">
+                            <h3><i class="fas fa-exclamation-circle"></i> Analysis Failed</h3>
+                            <p>${errorMsg}</p>`;
+                    
+                    if (suggestion) {
+                        errorHtml += `
+                            <div class="info-box" style="background: #e3f2fd; border-left: 4px solid #2196F3; margin-top: 1rem;">
+                                <p><i class="fas fa-lightbulb"></i> ${suggestion}</p>
+                            </div>`;
+                    }
+                    if (errorMsg.includes('Missing features')) {
+                        errorHtml += `
+                            <div class="info-box" style="background: #e8f5e9; border-left: 4px solid #4CAF50; margin-top: 1rem;">
+                                <p><i class="fas fa-robot"></i> <strong>Alternative:</strong> Try the <strong>"Flexible Dataset"</strong> tab - Intelligent mapping will automatically map your column names to the model's expected features!</p>
+                            </div>`;
+                    }
+                    
+                    errorHtml += `</div>`;
+                    resultBox.innerHTML = errorHtml;
+                }
+                resultBox.classList.remove('hidden');
+            } catch (error) {
+                document.getElementById('bulkResult').innerHTML = `
+                    <div class="error-message"><p><i class="fas fa-circle-xmark"></i> Error: ${error.message}</p></div>
+                `;
+                document.getElementById('bulkResult').classList.remove('hidden');
+            } finally {
+                // Restore button state
+                submitBtn.disabled = false;
+                submitBtn.textContent = originalText;
+            }
+        });
+
+        // Flexible dataset prediction
+        document.getElementById('flexibleForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const fileInput = document.getElementById('flexibleFile');
+            
+            if (!fileInput.files || fileInput.files.length === 0) {
+                alert('Please select a CSV file');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            // Show progress
+            document.getElementById('flexibleForm').classList.add('hidden');
+            document.getElementById('flexibleProgressSection').classList.remove('hidden');
+
+            let progress = 0;
+            const progressInterval = setInterval(() => {
+                progress = Math.min(progress + Math.random() * 15, 95);
+                document.getElementById('flexibleProgressBar').style.width = progress + '%';
+            }, 500);
+
+            try {
+                const response = await fetch('/api/predict-any-dataset', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                clearInterval(progressInterval);
+                document.getElementById('flexibleProgressBar').style.width = '100%';
+
+                const data = await response.json();
+                const resultBox = document.getElementById('flexibleResult');
+
+                document.getElementById('flexibleProgressSection').classList.add('hidden');
+
+                if (data.success) {
+                    let html = `
+                        <div class="analysis-summary">
+                            <div class="success-message">
+                                <h3><i class="fas fa-robot"></i> Analysis Complete</h3>
+                                <p>Dataset was automatically mapped and analyzed.</p>
+                            </div>
+                            <div class="mapping-info" style="margin-bottom: 1.5rem; padding: 1rem; background: #f0f7ff; border-left: 4px solid #3498db; border-radius: 4px;">
+                                <p><strong><i class="fas fa-link"></i> Feature Mapping Confidence:</strong> ${data.mapping_confidence}%</p>
+                                <p style="margin-top: 0.5rem; font-size: 0.9rem; color: #666;">Features were automatically mapped from your dataset columns to the model's expected features.</p>
+                            </div>
+
+                            <div class="summary-stats">
+                                <div class="stat-card">
+                                    <label>Total Transactions</label>
+                                    <p class="stat-value">${data.total_transactions}</p>
+                                </div>
+                                <div class="stat-card ${data.fraud_detected > 0 ? 'fraud' : 'safe'}">
+                                    <label>Fraudulent Transactions</label>
+                                    <p class="stat-value">${data.fraud_detected}</p>
+                                </div>
+                            </div>
+                    `;
+
+                    if (data.fraud_detected > 0) {
+                        html += `<h3><i class="fas fa-exclamation-triangle" style="color: #FF6B6B;"></i> Fraud Cases Detected</h3>`;
+                        data.predictions.forEach((pred, index) => {
+                            if (pred.is_fraud) {
+                                html += `
+                                    <div class="fraud-report-card" style="border-left: 5px solid #FF6B6B;">
+                                        <div class="report-header">
+                                            <h4>Transaction #${index + 1}</h4>
+                                            <span class="severity-badge" style="background-color: #FF6B6B;">
+                                                Fraud Detected
+                                            </span>
+                                        </div>
+                                        
+                                        <div class="report-metrics">
+                                            <div class="metric">
+                                                <label>Fraud Probability</label>
+                                                <p><strong>${(pred.fraud_probability * 100).toFixed(2)}%</strong></p>
+                                            </div>
+                                            <div class="metric">
+                                                <label>Risk Score</label>
+                                                <p><strong>${pred.risk_score.toFixed(2)}%</strong></p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                            }
+                        });
+                    } else {
+                        html += `
+                            <div class="success-message">
+                                <p><i class="fas fa-check-circle"></i> All transactions appear to be legitimate. No fraud detected!</p>
+                            </div>
+                        `;
+                    }
+
+                    html += `</div>`;
+                    resultBox.innerHTML = html;
+                } else {
+                    // Check if it's an API key setup issue
+                    let errorHtml = `
+                        <div class="error-message">
+                            <h3><i class="fas fa-exclamation-circle"></i> ${data.requires_api_key ? 'API Key Required' : 'Analysis Failed'}</h3>
+                            <p>${data.error}</p>`;
+                    
+                    if (data.requires_api_key && data.setup_instructions) {
+                        errorHtml += `
+                            <div class="info-box" style="background: #fff3cd; border-left: 4px solid #ffc107; margin-top: 1.5rem;">
+                                <h4 style="margin-top: 0;"><i class="fas fa-key"></i> How to Set Up Groq API Key:</h4>
+                                <ol style="margin: 0.5rem 0; padding-left: 1.5rem;">
+                                    <li>Get a free API key at <a href="https://console.groq.com/keys" target="_blank" style="color: #C4915C; text-decoration: underline;">https://console.groq.com/keys</a></li>
+                                    <li>Go to the <strong>Home</strong> page</li>
+                                    <li>Look for "Configure API" button at the top of the page</li>
+                                    <li>Paste your Groq API key and click Save</li>
+                                    <li>Come back here and try again!</li>
+                                </ol>
+                            </div>
+                        `;
+                    }
+                    
+                    errorHtml += `</div>`;
+                    resultBox.innerHTML = errorHtml;
+                }
+                resultBox.classList.remove('hidden');
+            } catch (error) {
+                clearInterval(progressInterval);
+                document.getElementById('flexibleProgressSection').classList.add('hidden');
+                document.getElementById('flexibleResult').innerHTML = `
+                    <div class="error-message"><p><i class="fas fa-circle-xmark"></i> Error: ${error.message}</p></div>
+                `;
+                document.getElementById('flexibleResult').classList.remove('hidden');
+            } finally {
+                document.getElementById('flexibleForm').classList.remove('hidden');
+            }
+        });
+
+        // Analytics preview functionality
+        let analyticsLoaded = false;
+        document.getElementById('loadAnalyticsBtn').addEventListener('click', async function() {
+            const analyticsPreview = document.getElementById('analyticsPreview');
+            
+            if (!analyticsLoaded) {
+                // First click - load analytics
+                try {
+                    this.disabled = true;
+                    this.textContent = 'Loading...';
+
+                    const response = await fetch('/api/analytics/dashboard');
+                    const data = await response.json();
+
+                    if (data.success) {
+                        // Update metric cards
+                        document.getElementById('totalPredictions').textContent = data.total_predictions;
+                        document.getElementById('fraudCount').textContent = data.fraud_detected;
+                        document.getElementById('legitimateCount').textContent = data.legitimate_detected;
+                        document.getElementById('fraudRate').textContent = data.fraud_rate.toFixed(2) + '%';
+
+                        // Update risk distribution
+                        const riskHtml = `
+                            <div class="risk-items">
+                                <div class="risk-item"><span><i class="fas fa-circle" style="color: #4CAF50;"></i> Low:</span> <strong>${data.fraud_by_risk_level.Low}</strong></div>
+                                <div class="risk-item"><span><i class="fas fa-circle" style="color: #FFA500;"></i> Moderate:</span> <strong>${data.fraud_by_risk_level.Moderate}</strong></div>
+                                <div class="risk-item"><span><i class="fas fa-circle" style="color: #FF6B6B;"></i> High:</span> <strong>${data.fraud_by_risk_level.High}</strong></div>
+                                <div class="risk-item"><span><i class="fas fa-circle" style="color: #333;"></i> Critical:</span> <strong>${data.fraud_by_risk_level.Critical}</strong></div>
+                            </div>
+                        `;
+                        document.getElementById('riskDistribution').innerHTML = riskHtml;
+
+                        // Update amount statistics
+                        const amountHtml = `
+                            <div class="amount-items">
+                                <div class="amount-item"><span>Min Amount:</span> <strong>$${data.amount_stats.min.toFixed(2)}</strong></div>
+                                <div class="amount-item"><span>Max Amount:</span> <strong>$${data.amount_stats.max.toFixed(2)}</strong></div>
+                                <div class="amount-item"><span>Avg Amount:</span> <strong>$${data.amount_stats.avg.toFixed(2)}</strong></div>
+                            </div>
+                        `;
+                        document.getElementById('amountStats').innerHTML = amountHtml;
+
+                        analyticsPreview.classList.remove('hidden');
+                        this.textContent = 'Hide Analytics';
+                        analyticsLoaded = true;
+                    } else {
+                        alert('Error loading analytics: ' + data.error);
+                    }
+                } catch (error) {
+                    alert('Error: ' + error.message);
+                } finally {
+                    this.disabled = false;
+                }
+            } else {
+                // Toggle visibility
+                if (analyticsPreview.classList.contains('hidden')) {
+                    analyticsPreview.classList.remove('hidden');
+                    this.textContent = 'Hide Analytics';
+                } else {
+                    analyticsPreview.classList.add('hidden');
+                    this.textContent = 'Show Analytics';
+                }
+            }
+        });
+        
+        // View full analytics dashboard
+        document.getElementById('viewFullAnalyticsBtn').addEventListener('click', () => {
+            window.location.href = '/analytics';
+        });
+
+        checkModelStatus();
+    </script>
+</body>
+</html>
